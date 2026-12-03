@@ -8,6 +8,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The exposed programming model mirrors Windows Forms `Graphics`: subclass `D2DForm` / `D2DControl`, override `OnRender(D2DGraphics g)` (NOT `OnPaint`), and draw with `g`.
 
+- GitHub: `unvell/d2dlib` (transferred from `jingwood/d2dlib` on 2026-12-03; old URLs redirect). Local path: `F:\Projects\unvell\d2dlib`.
+- Default branch is `master` (last release v1.5.0). v2 (Direct2D 1.1) work happens on the `v2.0` branch and is merged into `master` at release.
+- NuGet: `unvell.D2DLib` (x86) and `unvell.D2DLib-x64` in 1.x. v2 plans to ship a single `unvell.D2DLib` with both native DLLs under `runtimes/win-x86` / `runtimes/win-x64` — the DLL naming below may change with that.
+
 ## Building
 
 The solution is `src/D2DLib.sln`. There are only two configurations: `x86` and `x64` (no `Any CPU`) — Direct2D requires an architecture-specific target.
@@ -40,23 +44,24 @@ Three layers, each in its own project:
    Files are organized by Direct2D concept: `Context`, `Brush`, `Bitmap`, `Geometry`, `Pen`, `Text`, `Transform`, `Effect`, `Style`, `Simple` (one-off draw helpers).
    `TextLayout` holds the device-independent DirectWrite API (formats/layouts on the process-wide shared factory, usable without a context). Color-taking draw calls go through `GetSolidBrush` (one cached brush per context) — don't create a brush per call. `CreateContextEx` adds flags (blt-model `GDI_COMPATIBLE`, `OPAQUE`, `VSYNC`, `FORCE_WARP`) and device sharing; `CreateWicBitmapContext` renders off-screen with pixel read-back.
 
-2. **`src/D2DLibExport/`** — Managed wrapper (`d2dlibexport.dll`, namespace `unvell.D2DLib`, multi-targets `net462;netstandard2.0`).
+2. **`src/D2DLibExport/`** — Managed wrapper (`d2dlibexport.dll`, namespace `unvell.D2DLib`, targets `net10.0`; v1.5 and earlier targeted `net462;netstandard2.0`, and v2 plans `net10.0` + `net462`).
    [D2DLib.cs](src/D2DLibExport/D2DLib.cs) is the `internal static class D2D` containing every `[DllImport]` into the native DLL. Everything else in this project (`D2DDevice`, `D2DGraphics`, `D2DBitmap`, `D2DBrush`, `D2DPen`, `D2DGeometry` and subclasses, `D2DEffect`, `D2DLayer`, …) is an object-oriented facade over those P/Invokes. `D2DStructs.cs` defines the blittable structs (e.g. `D2DRect`, `D2DPoint`, `D2DColor`, `D2DEllipse`) that cross the boundary — keep them blittable and matching the C++ side. `D2DObject` is the common base for handle-owning wrappers; new wrapper types should inherit from it for consistent disposal.
 
-3. **`src/D2DWinForm/`** — Windows Forms integration (`d2dwinform.dll`, namespace `unvell.D2DLib.WinForm`).
+3. **`src/D2DWinForm/`** — Windows Forms integration (`d2dwinform.dll`, namespace `unvell.D2DLib.WinForm`, targets `net10.0-windows`). This is the project that produces the NuGet package (package metadata lives in its `.csproj`).
    Provides `D2DControl` and `D2DForm` (in [D2DControl.cs](src/D2DWinForm/D2DControl.cs) / [D2DWinForm.cs](src/D2DWinForm/D2DWinForm.cs)). They lazily create a `D2DDevice` from `this.Handle`, set `DoubleBuffered = false`, and route paints into a `D2DGraphics` passed to a virtual `OnRender`. `FpsCounter` powers the optional `ShowFPS` overlay.
 
-`src/D2DLibExportCore/` and `src/D2DWinFormCore/` are SDK-style .NET (Core) variants of the same managed projects (they reference the same `.cs` files) — they aren't in the main `.sln` but exist for .NET Core packaging.
+All managed projects are SDK-style; there are no separate "Core" variant projects any more.
 
 ### Examples and tests
 
 - [src/Examples/](src/Examples/) — WinForms demo gallery (referenced by `D2DLib.sln`). `MenuForm` / `DemoSelectionForm` launch individual demos under `src/Examples/Demos/`. This is the primary place to look for "how do I use feature X" answers and also serves as the manual smoke-test surface.
-- `src/ExamplesCore/`, `src/WindowsFormsApp1/`, `src/Tests/` exist on disk but are not in `D2DLib.sln`.
+- [src/Examples/](src/Examples/) targets `net10.0-windows`. Its `.csproj` still has leftover `PropertyGroup`s conditioned on `net462` / `netcoreapp3.1` / `net8.0-windows`; they are inert.
+- `src/WindowsFormsApp1/` may exist on disk but is untracked and not in `D2DLib.sln` — ignore it.
 
 ## Conventions
 
 - The `Directory.Build.props` adds many global `using`s and type aliases (`UINT`, `HWND`, `HANDLE`, `HRESULT`, `BOOL`, `FLOAT`, plus `using System.Numerics`). Don't redeclare them in individual files.
-- Nullable reference types are enabled project-wide; `LangVersion` is 10.
+- Nullable reference types are enabled project-wide (Examples opts out); `LangVersion` is `latest`.
 - Assemblies are public-signed with [src/d2dlib.snk](src/d2dlib.snk) — don't disable signing.
 - Package version is set centrally via `<Version>` in `Directory.Build.props`.
 - Matching the existing C++/C# pairs is important: a new native function needs (a) the C++ implementation in the right `d2dlib/*.cpp`, (b) an `extern "C"` export, (c) a `[DllImport]` in `D2DLibExport/D2DLib.cs`, and (d) a method on the appropriate managed wrapper class.
