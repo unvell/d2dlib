@@ -3,12 +3,13 @@
   <Import Project="..\NativeLibraries.props" />
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net462</TargetFrameworks>
     <RootNamespace>unvell.D2DLib</RootNamespace>
     <AssemblyName>d2dlibexport</AssemblyName>
   </PropertyGroup>
 
-  <ItemGroup>
+  <!-- System.Drawing comes from the framework on net462; .NET needs the package. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
   </ItemGroup>
 

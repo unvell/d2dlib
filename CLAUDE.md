@@ -44,10 +44,10 @@ Three layers, each in its own project:
    Files are organized by Direct2D concept: `Context`, `Brush`, `Bitmap`, `Geometry`, `Pen`, `Text`, `Transform`, `Effect`, `Style`, `Simple` (one-off draw helpers).
    `TextLayout` holds the device-independent DirectWrite API (formats/layouts on the process-wide shared factory, usable without a context). Color-taking draw calls go through `GetSolidBrush` (one cached brush per context) — don't create a brush per call. `CreateContextEx` adds flags (blt-model `GDI_COMPATIBLE`, `OPAQUE`, `VSYNC`, `FORCE_WARP`) and device sharing; `CreateWicBitmapContext` renders off-screen with pixel read-back.
 
-2. **`src/D2DLibExport/`** — Managed wrapper (`d2dlibexport.dll`, namespace `unvell.D2DLib`, targets `net10.0`; v1.5 and earlier targeted `net462;netstandard2.0`, and v2 plans `net10.0` + `net462`).
+2. **`src/D2DLibExport/`** — Managed wrapper (`d2dlibexport.dll`, namespace `unvell.D2DLib`, targets `net10.0;net462`; v1.5 and earlier targeted `net462;netstandard2.0`).
    [D2DLib.cs](src/D2DLibExport/D2DLib.cs) is the `internal static class D2D` containing every `[DllImport]` into the native DLL. Everything else in this project (`D2DDevice`, `D2DGraphics`, `D2DBitmap`, `D2DBrush`, `D2DPen`, `D2DGeometry` and subclasses, `D2DEffect`, `D2DLayer`, …) is an object-oriented facade over those P/Invokes. `D2DStructs.cs` defines the blittable structs (e.g. `D2DRect`, `D2DPoint`, `D2DColor`, `D2DEllipse`) that cross the boundary — keep them blittable and matching the C++ side. `D2DObject` is the common base for handle-owning wrappers; new wrapper types should inherit from it for consistent disposal.
 
-3. **`src/D2DWinForm/`** — Windows Forms integration (`d2dwinform.dll`, namespace `unvell.D2DLib.WinForm`, targets `net10.0-windows`). This is the project that produces the NuGet package (package metadata lives in its `.csproj`).
+3. **`src/D2DWinForm/`** — Windows Forms integration (`d2dwinform.dll`, namespace `unvell.D2DLib.WinForm`, targets `net10.0-windows;net462`). This is the project that produces the NuGet package (package metadata lives in its `.csproj`).
    Provides `D2DControl` and `D2DForm` (in [D2DControl.cs](src/D2DWinForm/D2DControl.cs) / [D2DWinForm.cs](src/D2DWinForm/D2DWinForm.cs)). They lazily create a `D2DDevice` from `this.Handle`, set `DoubleBuffered = false`, and route paints into a `D2DGraphics` passed to a virtual `OnRender`. `FpsCounter` powers the optional `ShowFPS` overlay.
 
 All managed projects are SDK-style; there are no separate "Core" variant projects any more.
@@ -62,6 +62,7 @@ All managed projects are SDK-style; there are no separate "Core" variant project
 
 - The `Directory.Build.props` adds many global `using`s and type aliases (`UINT`, `HWND`, `HANDLE`, `HRESULT`, `BOOL`, `FLOAT`, plus `using System.Numerics`). Don't redeclare them in individual files.
 - Nullable reference types are enabled project-wide (Examples opts out); `LangVersion` is `latest`.
+- The library also builds for .NET Framework 4.6.2, so managed code in `D2DLibExport` / `D2DWinForm` must stay within the net462 BCL: no `Span<T>`, `ValueTuple`, `Math.Clamp`, `MathF`, `HashCode`, `ArgumentNullException.ThrowIfNull`, `init`/`record`, etc. Nullable attributes (`[NotNull]` …) come from the source-only `Nullable` package on .NET Framework; `Vector2` / `Matrix3x2` are in-box (`System.Numerics.dll`). `System.Drawing.Common` is referenced only for `net10.0` — net462 uses the framework's `System.Drawing`.
 - Assemblies are public-signed with [src/d2dlib.snk](src/d2dlib.snk) — don't disable signing.
 - Package version is set centrally via `<Version>` in `Directory.Build.props`.
 - Matching the existing C++/C# pairs is important: a new native function needs (a) the C++ implementation in the right `d2dlib/*.cpp`, (b) an `extern "C"` export, (c) a `[DllImport]` in `D2DLibExport/D2DLib.cs`, and (d) a method on the appropriate managed wrapper class.
