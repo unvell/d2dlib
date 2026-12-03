@@ -33,7 +33,7 @@ The native `d2dlib` C++ project must build first; the .NET projects depend on it
 
 The `X86` / `X64` preprocessor symbol is set automatically from `$(Platform)` in [src/Directory.Build.props](src/Directory.Build.props) and selects which DLL name `DllImport` uses. If you add new P/Invoke entry points, follow that same `#if X86 / X64` pattern.
 
-CI is currently disabled (`.github/workflows/CI.yaml.disabled`); there is no automated test runner configured in-tree.
+CI is currently disabled (`.github/workflows/CI.yaml.disabled`). There is no unit-test framework; the smoke test below is the automated check.
 
 ## Architecture
 
@@ -56,6 +56,7 @@ All managed projects are SDK-style; there are no separate "Core" variant project
 
 - [src/Examples/](src/Examples/) — WinForms demo gallery (referenced by `D2DLib.sln`). `MenuForm` / `DemoSelectionForm` launch individual demos under `src/Examples/Demos/`. This is the primary place to look for "how do I use feature X" answers and also serves as the manual smoke-test surface.
 - [src/Examples/](src/Examples/) targets `net10.0-windows`. Its `.csproj` still has leftover `PropertyGroup`s conditioned on `net462` / `netcoreapp3.1` / `net8.0-windows`; they are inert.
+- [src/SmokeTest/](src/SmokeTest/) — console smoke test of the interop on every shipped target. `pwsh src/SmokeTest/run.ps1` builds and runs it for x86/x64 × net462/net10.0-windows (each run exits with its number of failed checks and `run.ps1` with 1 on any failure; needs the native DLL built first). It checks off-screen drawing pixel by pixel via `CopyPixels`, transforms, geometry hit tests, text layout and a `D2DForm` with an effect. `-NoWindow` skips the window part (headless CI); `-PackageVersion <v> -PackageSource <dir>` tests packed nupkgs instead of the projects. Run it after changing P/Invoke signatures, structs, target frameworks or packaging, and add a check when adding native API.
 - `src/WindowsFormsApp1/` may exist on disk but is untracked and not in `D2DLib.sln` — ignore it.
 
 ## Conventions

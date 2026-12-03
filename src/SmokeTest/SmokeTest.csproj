@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+  Smoke test for the managed wrappers on every shipped target (.NET Framework and .NET, x86 and x64).
+  Run all of them with run.ps1. By default it builds against the projects in this repo; pass
+  -p:D2DLibPackageVersion=<version> -p:D2DLibPackageSource=<folder> to test packed nupkgs instead.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0-windows;net462</TargetFrameworks>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+    <RootNamespace>unvell.D2DLib.SmokeTest</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(D2DLibPackageVersion)' == ''">
+    <ProjectReference Include="..\D2DLibExport\D2DLibExport.csproj" />
+    <ProjectReference Include="..\D2DWinForm\D2DWinForm.csproj" />
+  </ItemGroup>
+
+  <!-- Package mode: what a NuGet consumer gets, including the native DLL copy and the dependency groups. -->
+  <PropertyGroup Condition="'$(D2DLibPackageVersion)' != ''">
+    <RestoreAdditionalProjectSources>$(D2DLibPackageSource)</RestoreAdditionalProjectSources>
+    <!-- Private package folder: run.ps1 clears it so a re-packed nupkg of the same version is not served from a cache. -->
+    <RestorePackagesPath>$(MSBuildProjectDirectory)\obj\packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(D2DLibPackageVersion)' != ''">
+    <PackageReference Include="unvell.D2DLib" Version="$(D2DLibPackageVersion)" Condition="'$(Platform)' == 'x86'" />
+    <PackageReference Include="unvell.D2DLib-x64" Version="$(D2DLibPackageVersion)" Condition="'$(Platform)' == 'x64'" />
+  </ItemGroup>
+
+  <Target Name="RequireArchitecture" BeforeTargets="Build" Condition="'$(Platform)' != 'x86' and '$(Platform)' != 'x64'">
+    <Error Text="Build the smoke test with -p:Platform=x86 or -p:Platform=x64 (the native DLL is architecture-specific)." />
+  </Target>
+
+</Project>
