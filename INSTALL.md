@@ -13,4 +13,4 @@ Change project's build configuration from 'Any CPU' to 'x86' architecture.
 - Make your windows form or control inherited from `D2DForm` or `D2DControl` class.
 - Override `OnRender` method to draw anything on the form or control (Do not override `OnPaint` method)
 
-Learn more at [GitHub](https://github.com/jingwood/d2dlib)
+Learn more at [GitHub](https://github.com/unvell/d2dlib)
