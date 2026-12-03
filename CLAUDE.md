@@ -22,15 +22,15 @@ msbuild D2DLib.sln /p:Configuration=Release /p:Platform=x64
 msbuild D2DLib.sln /p:Configuration=Debug   /p:Platform=x86
 ```
 
-With only Visual Studio 2026 installed, add `/p:PlatformToolset=v145` (the project names v143).
+No `/p:PlatformToolset` is needed: `D2DLib.vcxproj` names v143 (Visual Studio 2022) and switches to v145 when built by Visual Studio 2026 (`VisualStudioVersion` >= 18). A `/p:PlatformToolset=...` on the command line still overrides it.
 
 The native `d2dlib` C++ project must build first; the .NET projects depend on it and copy the resulting DLL into their output via [src/NativeLibraries.props](src/NativeLibraries.props). The native DLL is **`d2dlib.dll` for every configuration and architecture** (since v2; 1.x had `d2dlib32[d].dll` / `d2dlib64[d].dll`); the output folder tells them apart: `src/d2dlib/<Configuration>/Win32/d2dlib.dll` and `src/d2dlib/<Configuration>/x64/d2dlib.dll`. Every `[DllImport]` in [src/D2DLibExport/D2DLib.cs](src/D2DLibExport/D2DLib.cs) uses the one `DLL_NAME` — no `#if` per architecture.
 
 Which copy gets loaded: built as x86 / x64, `d2dlib.dll` sits next to the assemblies. Built AnyCPU (and in the NuGet package) both sit under `runtimes/win-x86/native/` and `runtimes/win-x64/native/`, and [NativeLibraryLoader](src/D2DLibExport/NativeLibraryLoader.cs) (run from the static constructor of `D2D`) picks the one for the process: a `DllImport` resolver on .NET, a preload by full path on .NET Framework (whose P/Invokes then bind to the loaded module). For .NET Framework consumers the package's `build/` + `buildTransitive/` [unvell.D2DLib.targets](package/unvell.D2DLib.targets) copies both to the output in that layout (`runtimes/` is not resolved there by itself; this also covers `packages.config`).
 
-Packing needs both native builds: `pwsh ./pack.ps1 [-Version 2.0.0-preview.1]` (repo root) builds `D2DLib.vcxproj` for Win32 and x64 (finds MSBuild with vswhere, picks v145 when the newest Visual Studio is 2026) and runs `dotnet pack` on `D2DWinForm` into `artifacts/`. `D2DWinForm.csproj` fails the pack when either native DLL is missing.
+Packing needs both native builds: `pwsh ./pack.ps1 [-Version 2.0.0-preview.1]` (repo root) builds `D2DLib.vcxproj` for Win32 and x64 (finds MSBuild with vswhere) and runs `dotnet pack` on `D2DWinForm` into `artifacts/`. `D2DWinForm.csproj` fails the pack when either native DLL is missing.
 
-CI is currently disabled (`.github/workflows/CI.yaml.disabled`). There is no unit-test framework; the smoke test below is the automated check.
+CI: [.github/workflows/CI.yaml](.github/workflows/CI.yaml) — one `windows-latest` job on every push, PR and `v*` tag: `pack.ps1` (both native builds + pack), the smoke test against that nupkg (`-NoWindow`, all platforms; it installs the x86 .NET runtime for the 32-bit runs), an Examples build for x64/x86, and the nupkg/snupkg uploaded as an artifact. Tag builds must be `v<Version>` and pack exactly `<Version>`; other builds pack `<Version>.ci.<run number>`. Nothing is pushed to nuget.org — that stays manual, from the artifact of a tag build. There is no unit-test framework; the smoke test below is the automated check.
 
 ## Architecture
 
@@ -62,7 +62,7 @@ All managed projects are SDK-style; there are no separate "Core" variant project
 - Nullable reference types are enabled project-wide (Examples opts out); `LangVersion` is `latest`.
 - The library also builds for .NET Framework 4.6.2, so managed code in `D2DLibExport` / `D2DWinForm` must stay within the net462 BCL: no `Span<T>`, `ValueTuple`, `Math.Clamp`, `MathF`, `HashCode`, `ArgumentNullException.ThrowIfNull`, `init`/`record`, etc. Nullable attributes (`[NotNull]` …) come from the source-only `Nullable` package on .NET Framework; `Vector2` / `Matrix3x2` are in-box (`System.Numerics.dll`). `System.Drawing.Common` is referenced only for `net10.0` — net462 uses the framework's `System.Drawing`.
 - Assemblies are public-signed with [src/d2dlib.snk](src/d2dlib.snk) — don't disable signing.
-- Package version is set centrally via `<Version>` in `Directory.Build.props`.
+- Package version is set centrally via `<Version>` in `Directory.Build.props` (`2.0.0-preview.N` during the preview). To release, set it, then push the tag `v<Version>`.
 - Matching the existing C++/C# pairs is important: a new native function needs (a) the C++ implementation in the right `d2dlib/*.cpp`, (b) an `extern "C"` export, (c) a `[DllImport]` in `D2DLibExport/D2DLib.cs`, and (d) a method on the appropriate managed wrapper class.
 - Off-screen rendering uses `Device.CreateBitmapGraphics(...)`, which produces another `D2DGraphics` whose work must be bracketed by `BeginRender()` / `EndRender()` before its bitmap can be drawn back to the screen.
 - Transforms are stack-based: pair every `PushTransform()` with a `PopTransform()`.

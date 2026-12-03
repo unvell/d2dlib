@@ -17,7 +17,7 @@ param(
 	# Defaults to <Version> in src/Directory.Build.props.
 	[string]$Version,
 	[string]$Output = (Join-Path $PSScriptRoot 'artifacts'),
-	# The project names v143 (VS 2022). Defaults to the toolset of the newest Visual Studio installed.
+	# Normally unset: D2DLib.vcxproj picks v143 on Visual Studio 2022 and v145 on 2026.
 	[string]$PlatformToolset
 )
 
@@ -29,15 +29,11 @@ if (-not (Test-Path $vswhere)) { throw "vswhere not found: $vswhere (install Vis
 $msbuild = & $vswhere -latest -prerelease -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
 if (-not $msbuild) { throw 'MSBuild not found (install Visual Studio with the C++ workload).' }
 
-if (-not $PlatformToolset) {
-	$vsMajor = [int]((& $vswhere -latest -prerelease -products * -property installationVersion) -split '\.')[0]
-	$PlatformToolset = if ($vsMajor -ge 18) { 'v145' } else { 'v143' }
-}
-
 foreach ($platform in 'Win32', 'x64') {
-	Write-Host "== native $Configuration|$platform ($PlatformToolset)"
-	& $msbuild (Join-Path $src 'd2dlib\D2DLib.vcxproj') -nologo -v:m `
-		"-p:Configuration=$Configuration" "-p:Platform=$platform" "-p:PlatformToolset=$PlatformToolset"
+	Write-Host "== native $Configuration|$platform"
+	$nativeArgs = @((Join-Path $src 'd2dlib\D2DLib.vcxproj'), '-nologo', '-v:m', "-p:Configuration=$Configuration", "-p:Platform=$platform")
+	if ($PlatformToolset) { $nativeArgs += "-p:PlatformToolset=$PlatformToolset" }
+	& $msbuild @nativeArgs
 	if ($LASTEXITCODE -ne 0) { throw "Native build failed for $platform." }
 }
 

@@ -48,12 +48,13 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>1.5.0</Version>
-    <Authors>Jingwood, All Contributions</Authors>
-    <Company>unvell Inc., All Contributions</Company>
+    <!-- Package and assembly version. A release tag must be v<Version> (CI checks); other CI builds pack <Version>.ci.<run> / -ci.<run>. -->
+    <Version>2.0.0-preview.1</Version>
+    <Authors>Jingwood and contributors</Authors>
+    <Company>unvell Inc.</Company>
     <Product>D2DLib</Product>
     <Description>A .NET library for hardware-accelerated, high performance, immediate mode rendering via Direct2D.</Description>
-    <Copyright>Copyright © 2009-2022 unvell Inc., Jingwood. All rights reserved.</Copyright>
+    <Copyright>Copyright © 2009-2026 unvell Inc., Jingwood. All rights reserved.</Copyright>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <DeterministicSourcePaths>true</DeterministicSourcePaths>
@@ -63,6 +64,8 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <Deterministic>true</Deterministic>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <!-- Normalized source paths in the PDBs of CI builds (Source Link). -->
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
 </Project>

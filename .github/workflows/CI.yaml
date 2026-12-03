@@ -1,0 +1,92 @@
+name: CI
+
+# One job, because the package needs both native builds: build d2dlib.dll for x86 and x64, pack
+# unvell.D2DLib once (pack.ps1), smoke-test that nupkg on every target, build the Examples, and keep
+# the nupkg/snupkg as an artifact. Publishing to nuget.org is manual: download the artifact of a tag build.
+#
+# Version: <Version> in src/Directory.Build.props. A tag push must be v<Version> and packs exactly that;
+# every other build packs <Version>.ci.<run> (or <Version>-ci.<run> for a stable <Version>).
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  build:
+    name: Build, pack, smoke test
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      # The 32-bit smoke test runs (x86 apphost, and AnyCPU through the x86 dotnet host) need the x86
+      # .NET runtime; the runner image only has x64. net462 runs on the image's .NET Framework 4.8.
+      - name: Install the x86 .NET runtime
+        shell: pwsh
+        run: |
+          $dir = Join-Path ${env:ProgramFiles(x86)} 'dotnet'
+          $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
+          Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile $script
+          & $script -Channel 10.0 -Architecture x86 -Runtime dotnet -InstallDir $dir -NoPath
+          & $script -Channel 10.0 -Architecture x86 -Runtime windowsdesktop -InstallDir $dir -NoPath
+          # setup-dotnet points DOTNET_ROOT at the x64 install; 32-bit apphosts look here first.
+          "DOTNET_ROOT_X86=$dir" >> $env:GITHUB_ENV
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $base = (Select-Xml -Path src/Directory.Build.props -XPath '//Version').Node.InnerText
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -ne "v$base") {
+              throw "Tag $env:GITHUB_REF_NAME does not match <Version>$base</Version> in src/Directory.Build.props."
+            }
+            $version = $base
+          }
+          elseif ($base.Contains('-')) { $version = "$base.ci.$env:GITHUB_RUN_NUMBER" }
+          else { $version = "$base-ci.$env:GITHUB_RUN_NUMBER" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Package version: $version"
+
+      - name: Build native (x86, x64) and pack
+        shell: pwsh
+        run: ./pack.ps1 -Version '${{ steps.version.outputs.version }}'
+
+      - name: Smoke test the package (x64, x86, AnyCPU x net462, net10.0-windows)
+        shell: pwsh
+        run: ./src/SmokeTest/run.ps1 -NoWindow -PackageVersion '${{ steps.version.outputs.version }}' -PackageSource artifacts
+
+      - name: Build Examples (x64, x86)
+        shell: pwsh
+        run: |
+          foreach ($platform in 'x64', 'x86') {
+            dotnet build src/Examples/Examples.csproj -c Release "-p:Platform=$platform" -p:GenerateResourceUsePreserializedResources=true
+            if ($LASTEXITCODE -ne 0) { throw "Examples build failed for $platform." }
+          }
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: unvell.D2DLib.${{ steps.version.outputs.version }}
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+          if-no-files-found: error
