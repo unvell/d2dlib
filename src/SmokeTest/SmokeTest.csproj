@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-  Smoke test for the managed wrappers on every shipped target (.NET Framework and .NET, x86 and x64).
-  Run all of them with run.ps1. By default it builds against the projects in this repo; pass
-  -p:D2DLibPackageVersion=<version> -p:D2DLibPackageSource=<folder> to test packed nupkgs instead.
+  Smoke test for the managed wrappers on every shipped target (.NET Framework and .NET; x86, x64 and
+  AnyCPU, which has to pick the native DLL at run time). Run all of them with run.ps1. By default it
+  builds against the projects in this repo; pass -p:D2DLibPackageVersion=<version>
+  -p:D2DLibPackageSource=<folder> to test a packed nupkg instead.
   -->
 
   <PropertyGroup>
@@ -28,12 +29,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(D2DLibPackageVersion)' != ''">
-    <PackageReference Include="unvell.D2DLib" Version="$(D2DLibPackageVersion)" Condition="'$(Platform)' == 'x86'" />
-    <PackageReference Include="unvell.D2DLib-x64" Version="$(D2DLibPackageVersion)" Condition="'$(Platform)' == 'x64'" />
+    <PackageReference Include="unvell.D2DLib" Version="$(D2DLibPackageVersion)" />
   </ItemGroup>
-
-  <Target Name="RequireArchitecture" BeforeTargets="Build" Condition="'$(Platform)' != 'x86' and '$(Platform)' != 'x64'">
-    <Error Text="Build the smoke test with -p:Platform=x86 or -p:Platform=x64 (the native DLL is architecture-specific)." />
-  </Target>
 
 </Project>

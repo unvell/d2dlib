@@ -29,24 +29,12 @@ namespace unvell.D2DLib
 {
 	internal static class D2D
 	{
+		// Same name for x86 and x64 (and Debug / Release); NativeLibraryLoader picks the copy that matches
+		// the running process when both are shipped side by side under runtimes/win-x86|win-x64/native.
+		const string DLL_NAME = NativeLibraryLoader.DllName;
 
-#if DEBUG
-
-#if X86
-		const string DLL_NAME = "d2dlib32d.dll";
-#elif X64
-		const string DLL_NAME = "d2dlib64d.dll";
-#endif
-
-#else // Release
-
-#if X86
-		const string DLL_NAME = "d2dlib32.dll";
-#elif X64
-		const string DLL_NAME = "d2dlib64.dll";
-#endif
-
-#endif
+		// Runs before the first P/Invoke into DLL_NAME is bound.
+		static D2D() => NativeLibraryLoader.Initialize();
 
 		#region Device Context
 

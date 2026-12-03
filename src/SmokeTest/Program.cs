@@ -6,7 +6,8 @@ namespace unvell.D2DLib.SmokeTest;
 
 /// <summary>
 /// Exercises the native interop on the running framework and architecture: off-screen drawing read
-/// back pixel by pixel, transforms, geometry hit tests, text layout and a D2DForm with an effect.
+/// back pixel by pixel, which native DLL was loaded, transforms, geometry hit tests, text layout and a
+/// D2DForm with an effect.
 /// Exit code = number of failed checks. Pass --no-window to skip the window test (headless CI).
 /// </summary>
 static class Program
@@ -31,6 +32,7 @@ static class Program
 		Console.WriteLine($"   {typeof(D2DDevice).Assembly.Location}");
 
 		Run("offscreen", Offscreen);
+		Run("native", Native);
 		Run("geometry", Geometry);
 		Run("text", Text);
 		if (!args.Contains("--no-window")) Run("window", Window);
@@ -96,6 +98,28 @@ static class Program
 			for (int x = 10; x < 140; x++)
 				if (PixelAt(pixels, W, x, y).R < 128) dark++;
 		Check("DrawText (layout)", dark > 50, $"dark pixels={dark}");
+	}
+
+	// Which d2dlib.dll the P/Invokes bound to. x86 and x64 share the name, so in an AnyCPU build the
+	// wrong one is easy to pick up; it has to be a single module built for this process's architecture.
+	static void Native()
+	{
+		var modules = System.Diagnostics.Process.GetCurrentProcess().Modules.Cast<System.Diagnostics.ProcessModule>()
+			.Where(m => string.Equals(m.ModuleName, "d2dlib.dll", StringComparison.OrdinalIgnoreCase))
+			.ToList();
+		foreach (var m in modules) Console.WriteLine($"   {m.FileName} ({MachineOf(m.FileName)})");
+
+		string expected = Environment.Is64BitProcess ? "x64" : "x86";
+		Check("d2dlib.dll loaded once", modules.Count == 1, $"count={modules.Count}");
+		Check($"d2dlib.dll is {expected}", modules.Count > 0 && modules.All(m => MachineOf(m.FileName) == expected));
+	}
+
+	static string MachineOf(string path)
+	{
+		using var reader = new BinaryReader(File.OpenRead(path));
+		reader.BaseStream.Position = 0x3C;                   // e_lfanew
+		reader.BaseStream.Position = reader.ReadInt32() + 4; // skip "PE\0\0" to IMAGE_FILE_HEADER.Machine
+		return reader.ReadUInt16() switch { 0x14C => "x86", 0x8664 => "x64", 0xAA64 => "arm64", var m => $"0x{m:X}" };
 	}
 
 	static void Geometry()

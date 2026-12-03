@@ -1,0 +1,21 @@
+<Project>
+
+  <!--
+  unvell.D2DLib for .NET Framework projects (packed as build\net462 for packages.config and
+  buildTransitive\net462 for PackageReference).
+
+  .NET Framework does not resolve the package's runtimes\<rid>\native folder, so both native DLLs are
+  copied to the output in that same layout:
+    runtimes\win-x86\native\d2dlib.dll
+    runtimes\win-x64\native\d2dlib.dll
+  d2dlibexport.dll loads the one that matches the process before its first native call, so x86, x64 and
+  AnyCPU (with or without Prefer32Bit) applications all work with the same package.
+  -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\runtimes\win-x86\native\d2dlib.dll"
+          Link="runtimes\win-x86\native\d2dlib.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\runtimes\win-x64\native\d2dlib.dll"
+          Link="runtimes\win-x64\native\d2dlib.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+</Project>

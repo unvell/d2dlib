@@ -6,6 +6,8 @@
     <TargetFrameworks>net10.0;net462</TargetFrameworks>
     <RootNamespace>unvell.D2DLib</RootNamespace>
     <AssemblyName>d2dlibexport</AssemblyName>
+    <!-- Same assembly for x86 and x64 processes; NativeLibraryLoader picks the native DLL at run time. -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
   <!-- System.Drawing comes from the framework on net462; .NET needs the package. -->

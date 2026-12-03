@@ -9,12 +9,16 @@
     <AssemblyName>d2dwinform</AssemblyName>
     <UseWindowsForms>true</UseWindowsForms>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
-  <!-- Package properties -->
+  <!--
+  Package properties. One package for every architecture (unvell.D2DLib-x64 ended with 1.x): AnyCPU
+  assemblies plus the native DLL for x86 and x64. Build the native project for both platforms of the
+  configuration being packed first, e.g. from the repo root: pwsh ./pack.ps1
+  -->
   <PropertyGroup>
-    <PackageId Condition="'$(Platform)'=='x86'">unvell.D2DLib</PackageId>
-    <PackageId Condition="'$(Platform)'=='x64'">unvell.D2DLib-x64</PackageId>
+    <PackageId>unvell.D2DLib</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>logo_d2dlib.png</PackageIcon>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -42,6 +46,21 @@
     <None Include="..\..\package\logo_d2dlib.png" Pack="true" PackagePath="\" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
+
+  <!--
+  Native DLLs: .NET resolves runtimes/<rid>/native through deps.json. .NET Framework does not, so the
+  .targets (build/ for packages.config, buildTransitive/ for PackageReference) copies both to the output.
+  -->
+  <ItemGroup>
+    <None Include="$(D2DLibNativeX86)" Pack="true" PackagePath="runtimes\win-x86\native\" Visible="false" />
+    <None Include="$(D2DLibNativeX64)" Pack="true" PackagePath="runtimes\win-x64\native\" Visible="false" />
+    <None Include="..\..\package\unvell.D2DLib.targets" Pack="true" PackagePath="build\net462\;buildTransitive\net462\" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="RequireNativeLibrariesForPack" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(D2DLibNativeX86)') or !Exists('$(D2DLibNativeX64)')"
+           Text="Packing needs the native d2dlib.dll for both x86 and x64 ($(Configuration)): $(D2DLibNativeX86), $(D2DLibNativeX64). Build src/d2dlib/D2DLib.vcxproj for Win32 and x64 first (pack.ps1 does)." />
+  </Target>
 
   <!--
   Ensure ProjectReference output DLL is included in the package.

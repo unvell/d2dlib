@@ -1,10 +1,31 @@
 <Project>
 
-  <ItemGroup>
-    <Content Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'"   Include="..\d2dlib\Debug\Win32\d2dlib32d.dll"  PackagePath="runtimes\win-x86\native" CopyToOutputDirectory="PreserveNewest" PackageCopyToOutput="true" Pack="true" Visible="False" />
-    <Content Condition="'$(Configuration)|$(Platform)' == 'Release|x86'" Include="..\d2dlib\Release\Win32\d2dlib32.dll" PackagePath="runtimes\win-x86\native" CopyToOutputDirectory="PreserveNewest" PackageCopyToOutput="true" Pack="true" Visible="False" />
-    <Content Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'"   Include="..\d2dlib\Debug\x64\d2dlib64d.dll"    PackagePath="runtimes\win-x64\native" CopyToOutputDirectory="PreserveNewest" PackageCopyToOutput="true" Pack="true" Visible="False" />
-    <Content Condition="'$(Configuration)|$(Platform)' == 'Release|x64'" Include="..\d2dlib\Release\x64\d2dlib64.dll"   PackagePath="runtimes\win-x64\native" CopyToOutputDirectory="PreserveNewest" PackageCopyToOutput="true" Pack="true" Visible="False" />
+  <!--
+  The native library is d2dlib.dll for every configuration and architecture; the build output tells
+  them apart: d2dlib\<Configuration>\Win32\d2dlib.dll and d2dlib\<Configuration>\x64\d2dlib.dll.
+
+  Copy to the build output (flows on to projects that reference this one, e.g. Examples, SmokeTest):
+  - Platform x86 / x64: the matching DLL next to the assemblies.
+  - Any other platform (AnyCPU): both, in the layout of the NuGet package (runtimes\win-x86|win-x64\native),
+    where NativeLibraryLoader picks the one for the running process. Only the architectures built so far.
+  Packing both into the NuGet package is done in D2DWinForm.csproj.
+  -->
+  <PropertyGroup>
+    <D2DLibNativeX86>$(MSBuildThisFileDirectory)d2dlib\$(Configuration)\Win32\d2dlib.dll</D2DLibNativeX86>
+    <D2DLibNativeX64>$(MSBuildThisFileDirectory)d2dlib\$(Configuration)\x64\d2dlib.dll</D2DLibNativeX64>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Platform)' == 'x86'">
+    <None Include="$(D2DLibNativeX86)" Link="d2dlib.dll" CopyToOutputDirectory="PreserveNewest" Pack="false" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Platform)' == 'x64'">
+    <None Include="$(D2DLibNativeX64)" Link="d2dlib.dll" CopyToOutputDirectory="PreserveNewest" Pack="false" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Platform)' != 'x86' and '$(Platform)' != 'x64'">
+    <None Include="$(D2DLibNativeX86)" Link="runtimes\win-x86\native\d2dlib.dll" Condition="Exists('$(D2DLibNativeX86)')" CopyToOutputDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <None Include="$(D2DLibNativeX64)" Link="runtimes\win-x64\native\d2dlib.dll" Condition="Exists('$(D2DLibNativeX64)')" CopyToOutputDirectory="PreserveNewest" Pack="false" Visible="false" />
   </ItemGroup>
 
 </Project>

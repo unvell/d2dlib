@@ -10,11 +10,11 @@ The exposed programming model mirrors Windows Forms `Graphics`: subclass `D2DFor
 
 - GitHub: `unvell/d2dlib` (transferred from `jingwood/d2dlib` on 2026-12-03; old URLs redirect). Local path: `F:\Projects\unvell\d2dlib`.
 - Default branch is `master` (last release v1.5.0). v2 (Direct2D 1.1) work happens on the `v2.0` branch and is merged into `master` at release.
-- NuGet: `unvell.D2DLib` (x86) and `unvell.D2DLib-x64` in 1.x. v2 plans to ship a single `unvell.D2DLib` with both native DLLs under `runtimes/win-x86` / `runtimes/win-x64` — the DLL naming below may change with that.
+- NuGet: v2 ships a single `unvell.D2DLib` (AnyCPU assemblies + the native DLL for x86 and x64). 1.x had `unvell.D2DLib` (x86) and `unvell.D2DLib-x64`; the `-x64` package ends with 1.x.
 
 ## Building
 
-The solution is `src/D2DLib.sln`. There are only two configurations: `x86` and `x64` (no `Any CPU`) — Direct2D requires an architecture-specific target.
+The solution is `src/D2DLib.sln`. There are only two solution platforms, `x86` and `x64`: the native DLL is architecture-specific, and Examples / SmokeTest run as that architecture. The managed libraries (`D2DLibExport`, `D2DWinForm`) are always built AnyCPU (`PlatformTarget` in their `.csproj`), whatever the platform.
 
 ```shell
 # Build the whole solution (run from src/)
@@ -24,14 +24,11 @@ msbuild D2DLib.sln /p:Configuration=Debug   /p:Platform=x86
 
 With only Visual Studio 2026 installed, add `/p:PlatformToolset=v145` (the project names v143).
 
-The native `d2dlib` C++ project must build first; the .NET projects depend on it and copy the resulting DLL into their output via [src/NativeLibraries.props](src/NativeLibraries.props). DLL naming the managed code expects (see [src/D2DLibExport/D2DLib.cs](src/D2DLibExport/D2DLib.cs)):
+The native `d2dlib` C++ project must build first; the .NET projects depend on it and copy the resulting DLL into their output via [src/NativeLibraries.props](src/NativeLibraries.props). The native DLL is **`d2dlib.dll` for every configuration and architecture** (since v2; 1.x had `d2dlib32[d].dll` / `d2dlib64[d].dll`); the output folder tells them apart: `src/d2dlib/<Configuration>/Win32/d2dlib.dll` and `src/d2dlib/<Configuration>/x64/d2dlib.dll`. Every `[DllImport]` in [src/D2DLibExport/D2DLib.cs](src/D2DLibExport/D2DLib.cs) uses the one `DLL_NAME` — no `#if` per architecture.
 
-| Config        | x86              | x64              |
-| ------------- | ---------------- | ---------------- |
-| Debug         | `d2dlib32d.dll`  | `d2dlib64d.dll`  |
-| Release       | `d2dlib32.dll`   | `d2dlib64.dll`   |
+Which copy gets loaded: built as x86 / x64, `d2dlib.dll` sits next to the assemblies. Built AnyCPU (and in the NuGet package) both sit under `runtimes/win-x86/native/` and `runtimes/win-x64/native/`, and [NativeLibraryLoader](src/D2DLibExport/NativeLibraryLoader.cs) (run from the static constructor of `D2D`) picks the one for the process: a `DllImport` resolver on .NET, a preload by full path on .NET Framework (whose P/Invokes then bind to the loaded module). For .NET Framework consumers the package's `build/` + `buildTransitive/` [unvell.D2DLib.targets](package/unvell.D2DLib.targets) copies both to the output in that layout (`runtimes/` is not resolved there by itself; this also covers `packages.config`).
 
-The `X86` / `X64` preprocessor symbol is set automatically from `$(Platform)` in [src/Directory.Build.props](src/Directory.Build.props) and selects which DLL name `DllImport` uses. If you add new P/Invoke entry points, follow that same `#if X86 / X64` pattern.
+Packing needs both native builds: `pwsh ./pack.ps1 [-Version 2.0.0-preview.1]` (repo root) builds `D2DLib.vcxproj` for Win32 and x64 (finds MSBuild with vswhere, picks v145 when the newest Visual Studio is 2026) and runs `dotnet pack` on `D2DWinForm` into `artifacts/`. `D2DWinForm.csproj` fails the pack when either native DLL is missing.
 
 CI is currently disabled (`.github/workflows/CI.yaml.disabled`). There is no unit-test framework; the smoke test below is the automated check.
 
@@ -39,7 +36,7 @@ CI is currently disabled (`.github/workflows/CI.yaml.disabled`). There is no uni
 
 Three layers, each in its own project:
 
-1. **`src/d2dlib/`** — Native C++ wrapper (`D2DLib.vcxproj`, output `d2dlib*.dll`).
+1. **`src/d2dlib/`** — Native C++ wrapper (`D2DLib.vcxproj`, output `d2dlib.dll`).
    Wraps Direct2D 1.1 / DirectWrite / WIC into a flat C ABI (`extern "C"`, `__cdecl`) so it can be P/Invoked from .NET. Central type is `D2DContext` in [src/d2dlib/Context.h](src/d2dlib/Context.h), which holds the `ID2D1Factory1`, the D3D11/DXGI device chain, the swap chain, the `ID2D1DeviceContext` (for the effects pipeline), the active `ID2D1RenderTarget`, the matrix stack, and VSync state. The same `D2DContext` is used for both HWND-backed contexts and off-screen `BitmapRenderTarget` contexts — the `isBitmapRenderTarget` flag and the `renderTarget` vs `deviceContext` split exist so the same drawing primitives work for both.
    Files are organized by Direct2D concept: `Context`, `Brush`, `Bitmap`, `Geometry`, `Pen`, `Text`, `Transform`, `Effect`, `Style`, `Simple` (one-off draw helpers).
    `TextLayout` holds the device-independent DirectWrite API (formats/layouts on the process-wide shared factory, usable without a context). Color-taking draw calls go through `GetSolidBrush` (one cached brush per context) — don't create a brush per call. `CreateContextEx` adds flags (blt-model `GDI_COMPATIBLE`, `OPAQUE`, `VSYNC`, `FORCE_WARP`) and device sharing; `CreateWicBitmapContext` renders off-screen with pixel read-back.
@@ -56,7 +53,7 @@ All managed projects are SDK-style; there are no separate "Core" variant project
 
 - [src/Examples/](src/Examples/) — WinForms demo gallery (referenced by `D2DLib.sln`). `MenuForm` / `DemoSelectionForm` launch individual demos under `src/Examples/Demos/`. This is the primary place to look for "how do I use feature X" answers and also serves as the manual smoke-test surface.
 - [src/Examples/](src/Examples/) targets `net10.0-windows`. Its `.csproj` still has leftover `PropertyGroup`s conditioned on `net462` / `netcoreapp3.1` / `net8.0-windows`; they are inert.
-- [src/SmokeTest/](src/SmokeTest/) — console smoke test of the interop on every shipped target. `pwsh src/SmokeTest/run.ps1` builds and runs it for x86/x64 × net462/net10.0-windows (each run exits with its number of failed checks and `run.ps1` with 1 on any failure; needs the native DLL built first). It checks off-screen drawing pixel by pixel via `CopyPixels`, transforms, geometry hit tests, text layout and a `D2DForm` with an effect. `-NoWindow` skips the window part (headless CI); `-PackageVersion <v> -PackageSource <dir>` tests packed nupkgs instead of the projects. Run it after changing P/Invoke signatures, structs, target frameworks or packaging, and add a check when adding native API.
+- [src/SmokeTest/](src/SmokeTest/) — console smoke test of the interop on every shipped target. `pwsh src/SmokeTest/run.ps1` builds and runs it for x64/x86/AnyCPU × net462/net10.0-windows; AnyCPU on .NET also runs as a 32-bit process through the x86 dotnet host (each run exits with its number of failed checks and `run.ps1` with 1 on any failure; needs the native DLL built first — both architectures for AnyCPU). It checks off-screen drawing pixel by pixel via `CopyPixels`, that exactly one `d2dlib.dll` of the process's architecture is loaded, transforms, geometry hit tests, text layout and a `D2DForm` with an effect. `-NoWindow` skips the window part (headless CI); `-PackageVersion <v> -PackageSource <dir>` tests a packed nupkg (e.g. from `pack.ps1`) instead of the projects. Run it after changing P/Invoke signatures, structs, target frameworks or packaging, and add a check when adding native API.
 - `src/WindowsFormsApp1/` may exist on disk but is untracked and not in `D2DLib.sln` — ignore it.
 
 ## Conventions

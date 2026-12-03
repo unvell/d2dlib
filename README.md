@@ -17,18 +17,15 @@ By using the graphics context to draw anything on windows form, control or draw 
 ## Get binary from NuGet
 
 ```shell
-install-package unvell.d2dlib
+dotnet add package unvell.D2DLib
 ```
 
-Or install for x64 platform:
-
-```shell
-install-package unvell.d2dlib-x64
-```
+One package for x86 and x64 (2.0 and later). It contains the native `d2dlib.dll` for both architectures, and the right one is loaded at run time, so the application can target `x86`, `x64` or `Any CPU` (with or without "Prefer 32-bit"), on .NET and on .NET Framework 4.6.2 or later (`PackageReference` and `packages.config`).
 
 ## Notes
 
-The Direct2D API is a platform-associated API that requires the application to be targeted to either x86 or x64 platform. To run the application uses this library correctly, the `Platform target` of the project settings must be set to `x86` or `x64`.
+- `unvell.D2DLib-x64` was the x64 package of 1.x. On 2.0, reference `unvell.D2DLib` instead.
+- In 1.x the native DLL was named `d2dlib32.dll` / `d2dlib64.dll` and the application had to target x86 or x64. In 2.0 both architectures use the name `d2dlib.dll`; the package puts them in `runtimes\win-x86\native\` and `runtimes\win-x64\native\` of the output folder.
 
 ## Install manually
 
